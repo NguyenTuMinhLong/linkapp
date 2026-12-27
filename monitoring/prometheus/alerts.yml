@@ -1,0 +1,44 @@
+groups:
+  - name: linkapp
+    rules:
+      - alert: AppDown
+        expr: up{job="linkapp"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "API LinkApp không phản hồi hơn 1 phút"
+          action: "systemctl status linkapp; journalctl -u linkapp -n 50; systemctl restart linkapp"
+
+      - alert: HighCPU
+        expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 80
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "CPU {{ $value | printf \"%.0f\" }}% (> 80% suốt 5 phút)"
+          action: "top -o %CPU; journalctl -u linkapp -n 50"
+
+      - alert: HighMemory
+        expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 85
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "RAM {{ $value | printf \"%.0f\" }}% (> 85% suốt 5 phút)"
+          action: "free -h; ps aux --sort=-%mem | head; docker stats --no-stream"
+
+      - alert: DiskAlmostFull
+        expr: 100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) > 85
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Ổ đĩa / đã dùng {{ $value | printf \"%.0f\" }}%"
+          action: "df -h; du -xh /var /opt | sort -h | tail; journalctl --vacuum-size=200M; docker image prune"
+
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="linkapp",status=~"5.."}[5m]))
+            / sum(rate(http_requests_total{job="linkapp"}[5m])) > 0.05
+        for: 3m
+        labels: { severity: warning }
+        annotations:
+          summary: "Hơn 5% request bị lỗi 5xx"
+          action: "journalctl -u linkapp -n 100; systemctl status postgresql"
