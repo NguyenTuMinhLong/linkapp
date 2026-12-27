@@ -34,7 +34,7 @@ cd client && npm ci && npm run dev
 ### 2. Cài VPS (root)
 ```bash
 git clone <repo-url> /root/linkapp && cd /root/linkapp
-DOMAIN=<domain> EMAIL=<email> DEPLOY_PUBKEY="<nội dung linkapp_deploy.pub>" bash deploy/setup-vps.sh
+DOMAIN=<domain> DEPLOY_PUBKEY="<nội dung linkapp_deploy.pub>" bash deploy/setup-vps.sh
 ```
 
 ### 3. GitHub → Settings → Secrets and variables → Actions

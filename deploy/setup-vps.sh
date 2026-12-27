@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Chạy 1 lần bằng root trên VPS Ubuntu, từ thư mục repo:
-#   DOMAIN=app.example.com EMAIL=you@example.com DEPLOY_PUBKEY="ssh-ed25519 AAAA..." bash deploy/setup-vps.sh
+#   DOMAIN=app.example.com [EMAIL=you@example.com] DEPLOY_PUBKEY="ssh-ed25519 AAAA..." bash deploy/setup-vps.sh
 set -euo pipefail
-: "${DOMAIN:?thiếu DOMAIN}" "${EMAIL:?thiếu EMAIL}" "${DEPLOY_PUBKEY:?thiếu DEPLOY_PUBKEY (public key cho GitHub Actions)}"
+: "${DOMAIN:?thiếu DOMAIN}" "${DEPLOY_PUBKEY:?thiếu DEPLOY_PUBKEY (public key cho GitHub Actions)}"
 [ "$(id -u)" = 0 ] || { echo "Cần chạy bằng root"; exit 1; }
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -73,7 +73,8 @@ ufw allow 443/tcp
 ufw --force enable
 systemctl enable --now fail2ban
 
-certbot --nginx -n --agree-tos -m "$EMAIL" -d "$DOMAIN" --redirect --keep-until-expiring
+if [ -n "${EMAIL:-}" ]; then ACCOUNT=(-m "$EMAIL"); else ACCOUNT=(--register-unsafely-without-email); fi
+certbot --nginx -n --agree-tos "${ACCOUNT[@]}" -d "$DOMAIN" --redirect --keep-until-expiring
 systemctl enable --now certbot.timer
 
 install -d -o postgres -g postgres -m 700 /var/backups/linkapp
