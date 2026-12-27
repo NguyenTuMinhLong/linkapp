@@ -19,13 +19,17 @@ if [ ! -f .env ]; then
   (umask 077; printf "DOMAIN=%s\nGRAFANA_ADMIN_PASSWORD='%s'\n" "$DOMAIN" "$GPASS" > .env)
 fi
 if [ ! -f alertmanager/token ]; then
-  read -rsp "Telegram bot token: " TOKEN; echo
-  (umask 077; printf '%s' "$TOKEN" > alertmanager/token)
+  read -rsp "Telegram bot token (Enter để bỏ qua, cài cảnh báo sau): " TOKEN; echo
+  [ -z "$TOKEN" ] || (umask 077; printf '%s' "$TOKEN" > alertmanager/token)
 fi
-chown 65534:65534 alertmanager/token   # alertmanager chạy bằng user nobody
-read -rp "Telegram chat id: " CHAT_ID
-[[ "$CHAT_ID" =~ ^-?[0-9]+$ ]] || { echo "chat id phải là số"; exit 1; }
-sed "s/__CHAT_ID__/$CHAT_ID/" alertmanager/alertmanager.yml.tmpl > alertmanager/alertmanager.yml
-
-docker compose up -d --force-recreate
+if [ -f alertmanager/token ]; then
+  chown 65534:65534 alertmanager/token   # alertmanager chạy bằng user nobody
+  read -rp "Telegram chat id: " CHAT_ID
+  [[ "$CHAT_ID" =~ ^-?[0-9]+$ ]] || { echo "chat id phải là số"; exit 1; }
+  sed "s/__CHAT_ID__/$CHAT_ID/" alertmanager/alertmanager.yml.tmpl > alertmanager/alertmanager.yml
+  docker compose up -d --force-recreate
+else
+  echo "Chưa có Telegram: chạy Grafana + Prometheus trước. Chạy lại script này để bật cảnh báo."
+  docker compose up -d --force-recreate node-exporter prometheus grafana
+fi
 docker compose ps
