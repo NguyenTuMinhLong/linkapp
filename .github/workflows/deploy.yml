@@ -1,0 +1,85 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npm test
+        working-directory: server
+      - run: npm ci && npm run build
+        working-directory: client
+
+  deploy:
+    needs: test        # test fail -> job này không chạy, web giữ bản cũ
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+
+      - name: Build trên runner, đóng gói thành phẩm
+        run: |
+          (cd client && npm ci && npm run build)
+          (cd server && npm ci --omit=dev)
+          mkdir -p release/server
+          cp -r client/dist release/client
+          cp -r server/src server/node_modules server/package.json release/server/
+          tar -czf release.tar.gz -C release .
+
+      - name: Cài SSH key
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Upload và deploy (health fail -> rollback + đỏ)
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_NAME: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT || '22' }}
+        run: |
+          scp -P "$PORT" release.tar.gz "$USER_NAME@$HOST:/tmp/linkapp-$GITHUB_SHA.tar.gz"
+          ssh -p "$PORT" "$USER_NAME@$HOST" "/opt/linkapp/deploy.sh $GITHUB_SHA"
+
+      - name: Health check qua HTTPS
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "https://$DOMAIN/api/health" | tee health.json
+          grep -q "\"version\":\"$GITHUB_SHA\"" health.json
+
+  notify:
+    needs: [test, deploy]
+    if: always()       # đúng 1 tin cho mỗi lần chạy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gửi Telegram
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OK: ${{ needs.deploy.result == 'success' }}
+          PUSHER: ${{ github.event.pusher.name }}
+          MESSAGE: ${{ github.event.head_commit.message }}   # qua env để tránh shell injection
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$OK" = "true" ]; then HEAD="✅ Deploy thành công"; else HEAD="❌ Deploy thất bại"; fi
+          TEXT="$(printf '%s\nNgười push: %s\nCommit: %s\nLog: %s' "$HEAD" "$PUSHER" "${MESSAGE:0:500}" "$RUN_URL")"
+          curl -fsS "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=${TEXT}" > /dev/null
