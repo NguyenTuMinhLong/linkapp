@@ -1,0 +1,19 @@
+[Unit]
+Description=LinkApp API
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+User=linkapp
+WorkingDirectory=/opt/linkapp/current/server
+EnvironmentFile=/etc/linkapp.env
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
