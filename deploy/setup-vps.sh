@@ -18,6 +18,12 @@ if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split("."
   apt-get install -y nodejs
 fi
 
+# VPS ít RAM: thêm swap để monitoring không bị OOM
+if [ -z "$(swapon --show)" ]; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
 id linkapp >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin linkapp
 id deploy >/dev/null 2>&1 || useradd --create-home --shell /bin/bash deploy
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
@@ -56,7 +62,9 @@ systemctl enable --now nginx
 systemctl reload nginx
 
 # Mở SSH trước khi bật ufw để không tự khóa mình
-SSH_PORT="$(sshd -T | awk '/^port /{print $2; exit}')"
+# Lấy cổng SSH đang nghe thật (Ubuntu 24.04 dùng socket activation)
+SSH_PORT="$(ss -ltnpH | awk '/"sshd"/{n=split($4,a,":"); print a[n]; exit}')"
+[ -n "$SSH_PORT" ] || SSH_PORT="$(sshd -T | awk '/^port /{print $2; exit}')"
 ufw default deny incoming
 ufw default allow outgoing
 ufw allow "${SSH_PORT}/tcp"
