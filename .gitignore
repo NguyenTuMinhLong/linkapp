@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+*.env
+!.env.example
+monitoring/.env
+monitoring/alertmanager/alertmanager.yml
+monitoring/alertmanager/token
+*.pem
+*.key
+id_*
+*.sql.gz
+release.tar.gz
