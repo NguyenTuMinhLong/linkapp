@@ -1,6 +1,8 @@
 import { Component } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/600.css';
 import './style.css';
 
 class ErrorBoundary extends Component {

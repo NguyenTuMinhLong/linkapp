@@ -20,6 +20,8 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [more, setMore] = useState(false);
+  const [copied, setCopied] = useState(null);
 
   const load = useCallback(async () => {
     setLoadError('');
@@ -34,7 +36,7 @@ export default function App() {
 
   useEffect(() => { load(); }, [load]);
 
-  const reset = () => { setForm(EMPTY); setEditing(null); setErrors({}); setMessage(''); };
+  const reset = () => { setForm(EMPTY); setEditing(null); setErrors({}); setMessage(''); setMore(false); };
 
   async function submit(e) {
     e.preventDefault();
@@ -70,7 +72,8 @@ export default function App() {
     }
   }
 
-  async function showDetail(id) {
+  async function toggleDetail(id) {
+    if (detail?.id === id) return setDetail(null);
     try {
       setDetail(await api(`/links/${id}`));
     } catch (err) {
@@ -78,61 +81,92 @@ export default function App() {
     }
   }
 
+  async function copy(link) {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/r/${link.code}`);
+      setCopied(link.id);
+      setTimeout(() => setCopied(null), 1600);
+    } catch {
+      setMessage('Trình duyệt không cho chép. Hãy chép link thủ công.');
+    }
+  }
+
+  function edit(link) {
+    setEditing(link.id); setErrors({}); setMessage('');
+    setForm({ url: link.url, title: link.title, code: link.code });
+    window.scrollTo({ top: 0 });
+  }
+
   const field = (name, label, placeholder) => (
-    <label>
-      {label}
-      <input value={form[name]} placeholder={placeholder}
+    <div className={`field field-${name}`}>
+      <label htmlFor={name} className="sr-only">{label}</label>
+      <input id={name} value={form[name]} placeholder={placeholder} autoComplete="off" spellCheck="false"
+        inputMode={name === 'url' ? 'url' : undefined} aria-invalid={Boolean(errors[name])}
         onChange={(e) => setForm({ ...form, [name]: e.target.value })} />
       {errors[name] && <small className="error">{errors[name]}</small>}
-    </label>
+    </div>
   );
+
+  const showMore = more || editing || errors.title || errors.code;
 
   return (
     <main>
-      <h1>LinkApp</h1>
-      <form onSubmit={submit} noValidate>
-        {field('url', 'URL gốc', 'https://...')}
-        {field('title', 'Tiêu đề', 'Không bắt buộc')}
-        {field('code', 'Mã tùy chọn', 'Để trống để tự sinh')}
-        <div>
-          <button disabled={saving}>{saving ? 'Đang lưu…' : editing ? 'Cập nhật' : 'Rút gọn'}</button>
-          {editing && <button type="button" onClick={reset}>Hủy</button>}
-        </div>
-      </form>
-      {message && <p className="error">{message}</p>}
+      <h1>linkapp</h1>
 
-      {loading && <p>Đang tải…</p>}
-      {loadError && <p className="error">{loadError} <button onClick={load}>Thử lại</button></p>}
-      {!loading && !loadError && !links.length && <p>Chưa có link nào.</p>}
+      <form onSubmit={submit} noValidate>
+        <div className="bar">
+          {field('url', 'URL gốc', 'Dán link dài vào đây')}
+          <button className="primary" disabled={saving}>
+            {saving ? 'Đang lưu…' : editing ? 'Cập nhật' : 'Rút gọn'}
+          </button>
+        </div>
+        {showMore && (
+          <div className="extra">
+            {field('title', 'Tiêu đề', 'Tiêu đề (không bắt buộc)')}
+            {field('code', 'Mã tùy chọn', 'Mã riêng (để trống để tự sinh)')}
+          </div>
+        )}
+        {editing
+          ? <button type="button" className="quiet" onClick={reset}>Hủy sửa</button>
+          : !showMore && <button type="button" className="quiet" onClick={() => setMore(true)}>Thêm tiêu đề, mã riêng</button>}
+      </form>
+      {message && <p className="error" role="alert">{message}</p>}
+
+      {loading && <p className="note">Đang tải…</p>}
+      {loadError && <p className="error">{loadError} <button className="quiet" onClick={load}>Thử lại</button></p>}
+      {!loading && !loadError && !links.length && <p className="note">Chưa có link nào. Dán link đầu tiên ở trên.</p>}
 
       <ul>
         {links.map((l) => (
           <li key={l.id}>
-            <div>
-              <strong>{l.title || l.code}</strong>
-              <a href={`/r/${l.code}`} target="_blank" rel="noreferrer">/r/{l.code}</a>
-              <span className="url">{l.url}</span>
+            <div className="head">
+              <a className="short" href={`/r/${l.code}`} target="_blank" rel="noreferrer">/r/{l.code}</a>
+              <button className="quiet count" aria-expanded={detail?.id === l.id} onClick={() => toggleDetail(l.id)}>
+                {l.clicks} lượt bấm
+              </button>
             </div>
-            <span>{l.clicks} click</span>
-            <button onClick={() => showDetail(l.id)}>Chi tiết</button>
-            <button onClick={() => {
-              setEditing(l.id); setErrors({}); setMessage('');
-              setForm({ url: l.url, title: l.title, code: l.code });
-            }}>Sửa</button>
-            <button onClick={() => remove(l)}>Xóa</button>
+            <p className="target">{l.title && <span>{l.title}</span>}{l.url}</p>
+            <div className="actions">
+              <button className="quiet" onClick={() => copy(l)}>{copied === l.id ? 'Đã chép' : 'Chép'}</button>
+              <button className="quiet" onClick={() => edit(l)}>Sửa</button>
+              <button className="quiet danger" onClick={() => remove(l)}>Xóa</button>
+            </div>
+            {detail?.id === l.id && (
+              detail.daily.length ? (
+                <dl className="daily">
+                  {detail.daily.map((d) => (
+                    <div key={d.day}>
+                      <dt>{d.day}</dt>
+                      <dd><i style={{ width: `${(d.clicks / Math.max(...detail.daily.map((x) => x.clicks))) * 100}%` }} /></dd>
+                      <dd className="n">{d.clicks}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : <p className="note">Chưa có lượt bấm.</p>
+            )}
           </li>
         ))}
       </ul>
-
-      {detail && (
-        <section>
-          <h2>Click theo ngày: /r/{detail.code}</h2>
-          {detail.daily.length
-            ? detail.daily.map((d) => <p key={d.day}>{d.day}: {d.clicks}</p>)
-            : <p>Chưa có lượt click.</p>}
-          <button onClick={() => setDetail(null)}>Đóng</button>
-        </section>
-      )}
     </main>
   );
 }
