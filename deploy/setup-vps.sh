@@ -71,6 +71,7 @@ ufw allow "${SSH_PORT}/tcp"
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable
+systemctl enable --now ufw   # một số image VPS tắt sẵn service, reboot sẽ mất tường lửa
 systemctl enable --now fail2ban
 
 if [ -n "${EMAIL:-}" ]; then ACCOUNT=(-m "$EMAIL"); else ACCOUNT=(--register-unsafely-without-email); fi
